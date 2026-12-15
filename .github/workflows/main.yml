@@ -3,6 +3,8 @@ name: main
 on:
   schedule:
     - cron: '3/5 * * * *'
+  push:
+    branches: [ "master" ]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +16,7 @@ jobs:
     outputs:
       bzImage_hash: ${{ steps.bzImage.outputs.hash }}
       initramfs_hash: ${{ steps.initramfs.outputs.hash }}
-      payload_hash: ${{ steps.initramfs.payload.hash }}
+      payload_hash: ${{ steps.payload.outputs.hash }}
     steps:
       - id: bzImage
         run: |
