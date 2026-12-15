@@ -1,0 +1,36 @@
+name: main
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check_updates:
+    runs-on: ubuntu-latest
+    outputs:
+      bzImage_hash: ${{ steps.bzImage.outputs.hash }}
+      initramfs_hash: ${{ steps.initramfs.outputs.hash }}
+      payload_hash: ${{ steps.initramfs.payload.hash }}
+    steps:
+      - id: bzImage
+        run: |
+          set -euo pipefail
+          curl -fsSL https://gitlab.com/api/v4/projects/rmuxnet%2Flinux/releases/permalink/latest |
+            jq -r '.commit.id' |
+            echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
+      - id: initramfs
+        run: |
+          set -euo pipefail
+          curl -fsSL https://gitlab.com/api/v4/projects/gaycorp%2Fthebe-initramfs/releases/permalink/latest |
+            jq -r '.commit.id' |
+            echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
+      - id: payload
+        run: |
+          set -euo pipefail
+          curl -fsSL --header "Accept: application/vnd.github.sha" \
+            https://api.github.com/repos/ArabPixel/ps4-linux-loader/commits/master |
+            echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
