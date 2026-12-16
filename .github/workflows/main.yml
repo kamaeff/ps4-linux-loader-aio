@@ -184,6 +184,7 @@ jobs:
         with:
           name: latest
           body: automated build from the latest assets of thebe-intitramfs, Strawberry kernel and ps4-linux-loader assets
+          tag_name: latest
           make_latest: true
           overwrite_files: true
           working_directory: payload/linux/payloads
