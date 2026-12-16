@@ -44,7 +44,7 @@ jobs:
         - uses: actions/checkout@v7
         - id: self
           run: |
-            hash='${{ hashFiles('patches/*', 'patches/**/*', '.github/*', '.github/**/*') }}'
+            hash="$(find patches -type f -exec sha256sum {} \; | sha256sum | cut -d' ' -f1)"
             echo "hash=$hash"
             echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
