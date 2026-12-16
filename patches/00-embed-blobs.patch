@@ -1,22 +1,35 @@
 diff --git a/linux/Makefile b/linux/Makefile
-index 5dd751e..a13c93f 100644
+index 5dd751e..fe62fda 100644
 --- a/linux/Makefile
 +++ b/linux/Makefile
-@@ -9,7 +9,7 @@
+@@ -9,7 +9,10 @@
  #   SIZES_MB = 32 64 128 256 512 1024 2048 3072 4096
  # ─────────────────────────────────────────────────────────────────────────────
  
 -SIZES_MB = 32 64 128 256 512 1024 2048 2560 3072 4096
-+SIZES_MB = 32
++# either latest or aeolia-interal (which is aeolia 7.1.7 build)
++INCLUDE_KERNEL = latest
++
++SIZES_MB = 32 64 128 256 512 1024 2048 3072 4096
  
  FIRMWARES = 505 672 700 750 800 850 900 903 960 \
              1000 1050 1100 1102 1150 1200 1250 1300 1302 1350 1352 1400 1402
-@@ -67,6 +67,12 @@ aio: $(AIO_TARGETS)
+@@ -55,7 +58,7 @@ LDFLAGS = -Wl,-gc-sections
+ KEXEC_BINS = $(foreach fw,$(FIRMWARES),$(KEXEC_BUILD_DIR)/$(fw)/kexec.bin)
+ # ── AIO target list ───────────────────────────────────────────────────────────
+ 
+-AIO_TARGETS = $(foreach sz,$(SIZES_MB), payloads/linux-$(sz)mb.bin)
++AIO_TARGETS = $(foreach sz,$(SIZES_MB), payloads/linux-$(INCLUDE_KERNEL)-$(sz)mb.bin)
+ 
+ # ── Top-level phony targets ───────────────────────────────────────────────────
+ 
+@@ -67,6 +70,13 @@ aio: $(AIO_TARGETS)
  
  kexec-bins: $(KEXEC_BINS)
  
 +# ── Blobs ───────────────────────────────────────────────────────────────────--
-+blobs/bzImage.o:
++blobs/bzImage.o: blobs/bzImage-$(INCLUDE_KERNEL)
++	ln -sf bzImage-$(INCLUDE_KERNEL) blobs/bzImage
 +	ld -r -b binary -o blobs/bzImage.o blobs/bzImage
 +blobs/initramfs.o:
 +	ld -r -b binary -o blobs/initramfs.o blobs/initramfs.cpio.gz
@@ -24,16 +37,16 @@ index 5dd751e..a13c93f 100644
  # ── Library ───────────────────────────────────────────────────────────────────
  
  ../lib/lib.a:
-@@ -91,7 +97,7 @@ $(KEXEC_BUILD_DIR)/%/kexec.bin:
+@@ -91,7 +101,7 @@ $(KEXEC_BUILD_DIR)/%/kexec.bin:
  	    -O binary $@
  
  define make-aio-rules
 -payloads/linux-$(1)mb.elf: ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_detect.h sb_detect.h $(KEXEC_BINS)
-+payloads/linux-$(1)mb.elf: blobs/bzImage.o blobs/initramfs.o ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_detect.h sb_detect.h $(KEXEC_BINS)
++payloads/linux-$(INCLUDE_KERNEL)-$(1)mb.elf: blobs/bzImage.o blobs/initramfs.o ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_detect.h sb_detect.h $(KEXEC_BINS)
  	@mkdir -p payloads
  	$(CC) $(CFLAGS) ../lib/lib.a \
  	    -DVRAM_MB_DEFAULT=$(1) \
-@@ -99,6 +105,8 @@ payloads/linux-$(1)mb.elf: ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_d
+@@ -99,6 +109,8 @@ payloads/linux-$(1)mb.elf: ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_d
  	    -DVRAM_MB_MAX=4096 \
  	    main-aio.c fw_detect.c \
  		sb_detect.h \
@@ -42,6 +55,13 @@ index 5dd751e..a13c93f 100644
  	    $(LDFLAGS) -o $$@
  endef
  
+@@ -110,5 +122,5 @@ $(foreach sz,$(SIZES_MB),$(eval $(call make-aio-rules,$(sz))))
+ # ── Clean ─────────────────────────────────────────────────────────────────────
+ 
+ clean:
+-	rm -rf payloads/ $(KEXEC_BUILD_DIR)/
++	rm -rf payloads/ $(KEXEC_BUILD_DIR)/ blobs/*.o blobs/bzImage
+ 	cd ../lib/ && $(MAKE) clean
 diff --git a/linux/main-aio.c b/linux/main-aio.c
 index 35af629..269094b 100644
 --- a/linux/main-aio.c

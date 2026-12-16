@@ -14,12 +14,14 @@ jobs:
   check_updates:
     runs-on: ubuntu-latest
     outputs:
-      bzImage: ${{ steps.bzImage.outputs.hash }}
+      bzImage-latest: ${{ steps.bzImage-latest.outputs.hash }}
       initramfs: ${{ steps.initramfs.outputs.hash }}
       payload: ${{ steps.payload.outputs.hash }}
+      self: ${{ steps.self.outputs.hash }}
+      all: ${{ steps.bzImage-latest.outputs.hash }}-${{ steps.initramfs.outputs.hash }}-${{ steps.payload.outputs.hash }}-${{ steps.self.outputs.hash }}
     steps:
       - parallel:
-        - id: bzImage
+        - id: bzImage-latest
           run: |
             set -euo pipefail
             curl -fsSL https://gitlab.com/api/v4/projects/rmuxnet%2Flinux/releases/permalink/latest |
@@ -39,6 +41,10 @@ jobs:
               https://api.github.com/repos/ArabPixel/ps4-linux-loader/commits/master |
               echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
 
+        - uses: actions/checkout@v7
+        - id: self
+          run: echo "hash=${{ hashFiles('patches/**/*', '.github/**/*') }}" >> "$GITHUB_OUTPUT"
+
   build:
     runs-on: ubuntu-latest
     needs: check_updates
@@ -54,11 +60,20 @@ jobs:
           path: payload
       - run: mkdir -p payload/linux/blobs
 
-      - id: cache-bzImage
+      - id: cache-bzImage-latest
         uses: actions/cache@v6
         with:
-          path: payload/linux/blobs/bzImage
-          key: ${{ needs.check_updates.outputs.bzImage }}
+          path: |
+              payload/linux/blobs/bzImage-general
+              payload/linux/blobs/bzImage-slopmax
+              payload/linux/blobs/bzImage-server
+              payload/linux/blobs/bzImage-slopium
+          key: ${{ needs.check_updates.outputs.bzImage-latest }}
+      - id: cache-bzImage-aeolia-internal
+        uses: actions/cache@v6
+        with:
+          path: payload/linux/blobs/bzImage-aeolia-internal
+          key: bzImage-aeolia-internal
       - id: cache-initramfs
         uses: actions/cache@v6
         with:
@@ -69,24 +84,53 @@ jobs:
         uses: actions/cache@v6
         with:
           path: payload/linux/payloads
-          key: ${{ needs.check_updates.outputs.bzImage }}-${{ needs.check_updates.outputs.initramfs }}-${{ needs.check_updates.outputs.payload }}-${{ github.sha }}
+          key: ${{ needs.check_updates.outputs.all }}
 
       # TODO: also download aeolia 7.1.7 kernel
-      - id: get-bzImage
-        if: steps.cache-bzImage.outputs.cache-hit != 'true'
+      - id: get-bzImage-latest
+        if: steps.cache-bzImage-latest.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          curl -o payload/linux/blobs/bzImage -fsSL $(
+          urls="$(
             curl -fsSL 'https://gitlab.com/api/v4/projects/rmuxnet%2Flinux/releases/permalink/latest' |
               jq -r '
-                [
-                  .assets.links[] |
-                  select(.name|contains("General")).url
-                ] |
-                first |
-                if . == null then error("ERROR") else . end
+                .assets.links |
+                if length != 4
+                  then error("Strawberry: must be 4 links")
+                  else .[].url
+                end
               '
-          )
+          )"
+
+          suffix=
+          for url in $urls; do
+            case url in
+              *General*) suffix=general ;;
+              *SlopMax*) suffix=slopmax ;;
+              *Server*) suffix=server ;;
+              *Slopium*) suffix=slopium ;;
+            esac
+            curl -o "payload/linux/blobs/bzImage-$suffix" -fsSL "$url"
+            unset suffix
+          done
+
+          for suffix in general slopmax server slopium; do
+            test -f "payload/linux/blobs/bzImage-$suffix" || {
+              echo "file payload/linux/blobs/bzImage-$suffix not downloaded"
+              exit 1
+            }
+          done
+      - id: get-bzImage-aeolia-internal
+        if: steps.cache-bzImage-aeolia-internal.outputs.cache-hit != 'true'
+        run: |
+          for link in 'https://gatto.fae5.de/archive/kernels/strawberry/aeolia/7.1.7/bzImage' \
+                      'https://files.kamaeff.com/public/ps4/linux/kernel-strawberry/7.1.7-aeolia/general/bzImage'
+          do
+            curl -fsSL -o payload/linux/blobs/bzImage-aeolia-internal "$link" && exit 0
+          done
+
+          exit 1
+
       - id: get-initramfs
         if: steps.cache-initramfs.outputs.cache-hit != 'true'
         run: |
@@ -115,15 +159,27 @@ jobs:
           done
 
           cd linux
-          make
+          make clean
+          make INCLUDE_KERNEL=general SIZES_MB=32
+          make INCLUDE_KERNEL=slopmax SIZES_MB=32
+          make INCLUDE_KERNEL=server SIZES_MB=32
+          make INCLUDE_KERNEL=slopium SIZES_MB=32
+          make INCLUDE_KERNEL=aeolia-internal
 
       - if: steps.cache-build-output.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: linux-32mb.bin
-          path: payload/linux/payloads/linux-32mb.bin
+          archive: true
+          name: latest
+          path: |
+            payload/linux/payloads/*.bin
+            payload/linux/payloads/*.elf
+            !payload/linux/payloads/*aeolia-internal*
       - if: steps.cache-build-output.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: linux-32mb.elf
-          path: payload/linux/payloads/linux-32mb.elf
+          archive: true
+          name: aeolia-internal
+          path: |
+            payload/linux/payloads/*aeolia-internal*.bin
+            payload/linux/payloads/*aeolia-internal*.elf
