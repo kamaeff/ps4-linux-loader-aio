@@ -159,23 +159,6 @@ jobs:
 
           # find linux -name 'linux-*.bin' -exec cp {} artifacts/bin/ \;
 
-      # - if: steps.cache-build-output.outputs.cache-hit != 'true'
-      #   uses: actions/upload-artifact@v7
-      #   with:
-      #     archive: true
-      #     name: latest
-      #     path: |
-      #       payload/linux/payloads/*.bin
-      #       payload/linux/payloads/*.elf
-      #       !payload/linux/payloads/*aeolia-internal*
-      # - if: steps.cache-build-output.outputs.cache-hit != 'true'
-      #   uses: actions/upload-artifact@v7
-      #   with:
-      #     archive: true
-      #     name: aeolia-internal
-      #     path: |
-      #       payload/linux/payloads/*aeolia-internal*.bin
-      #       payload/linux/payloads/*aeolia-internal*.elf
       - name: Generate a token
         id: generate-token
         uses: actions/create-github-app-token@v3
