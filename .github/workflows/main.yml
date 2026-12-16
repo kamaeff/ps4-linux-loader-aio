@@ -86,7 +86,6 @@ jobs:
           path: payload/linux/payloads
           key: ${{ needs.check_updates.outputs.all }}
 
-      # TODO: also download aeolia 7.1.7 kernel
       - id: get-bzImage-latest
         if: steps.cache-bzImage-latest.outputs.cache-hit != 'true'
         run: |
@@ -101,31 +100,14 @@ jobs:
                 end
               '
           )"
-
           echo "$urls"
 
-          suffix=
-          for url in $urls; do
-            case url in
-              *General*) suffix=general ;;
-              *SlopMax*) suffix=slopmax ;;
-              *Server*) suffix=server ;;
-              *Slopium*) suffix=slopium ;;
-              *)
-                echo "UNKNOWN LINK: $url"
-                exit 1
-                ;;
-            esac
-            curl -o "payload/linux/blobs/bzImage-$suffix" -fsSL "$url"
-            unset suffix
+          for suffix in general slopmax server slopium; do
+            filepath="payload/linux/blobs/bzImage-$suffix"
+            url=$(grep -i "${suffix}[^/]*$" <<<"$urls")
+            curl -o "$filepath" -fsSL "$url"
           done
 
-          for suffix in general slopmax server slopium; do
-            test -f "payload/linux/blobs/bzImage-$suffix" || {
-              echo "file payload/linux/blobs/bzImage-$suffix not downloaded"
-              exit 1
-            }
-          done
       - id: get-bzImage-aeolia-internal
         if: steps.cache-bzImage-aeolia-internal.outputs.cache-hit != 'true'
         run: |
