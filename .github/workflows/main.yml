@@ -14,25 +14,115 @@ jobs:
   check_updates:
     runs-on: ubuntu-latest
     outputs:
-      bzImage_hash: ${{ steps.bzImage.outputs.hash }}
-      initramfs_hash: ${{ steps.initramfs.outputs.hash }}
-      payload_hash: ${{ steps.payload.outputs.hash }}
+      bzImage: ${{ steps.bzImage.outputs.hash }}
+      initramfs: ${{ steps.initramfs.outputs.hash }}
+      payload: ${{ steps.payload.outputs.hash }}
     steps:
-      - id: bzImage
+      - parallel:
+        - id: bzImage
+          run: |
+            set -euo pipefail
+            curl -fsSL https://gitlab.com/api/v4/projects/rmuxnet%2Flinux/releases/permalink/latest |
+              jq -r '.commit.id' |
+              echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
+        - id: initramfs
+          run: |
+            set -euo pipefail
+            curl -fsSL https://gitlab.com/api/v4/projects/gaycorp%2Fthebe-initramfs/releases/permalink/latest |
+              jq -r '.commit.id' |
+              echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
+        - id: payload
+          run: |
+            set -euo pipefail
+            curl -fsSL --header "Accept: application/vnd.github.sha" \
+              https://api.github.com/repos/ArabPixel/ps4-linux-loader/commits/master |
+              echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: ubuntu-latest
+    needs: check_updates
+    if: github.event_name == 'push'
+    steps:
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y yasm
+
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ArabPixel/ps4-linux-loader
+          path: payload
+      - run: mkdir -p payload/linux/blobs
+
+      - id: cache-bzImage
+        uses: actions/cache@v6
+        with:
+          path: payload/linux/blobs/bzImage
+          key: ${{ needs.check_updates.outputs.bzImage }}
+      - id: cache-initramfs
+        uses: actions/cache@v6
+        with:
+          path: payload/linux/blobs/initramfs.cpio.gz
+          key: ${{ needs.check_updates.outputs.initramfs }}
+
+      - id: cache-build-output
+        uses: actions/cache@v6
+        with:
+          path: payload/linux/payloads
+          key: ${{ needs.check_updates.outputs.bzImage }}-${{ needs.check_updates.outputs.initramfs }}-${{ needs.check_updates.outputs.payload }}-${{ github.sha }}
+
+      # TODO: also download aeolia 7.1.7 kernel
+      - id: get-bzImage
+        if: steps.cache-bzImage.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          curl -fsSL https://gitlab.com/api/v4/projects/rmuxnet%2Flinux/releases/permalink/latest |
-            jq -r '.commit.id' |
-            echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
-      - id: initramfs
+          curl -o payload/linux/blobs/bzImage -fsSL $(
+            curl -fsSL 'https://gitlab.com/api/v4/projects/rmuxnet%2Flinux/releases/permalink/latest' |
+              jq -r '
+                [
+                  .assets.links[] |
+                  select(.name|contains("General")).url
+                ] |
+                first |
+                if . == null then error("ERROR") else . end
+              '
+          )
+      - id: get-initramfs
+        if: steps.cache-initramfs.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          curl -fsSL https://gitlab.com/api/v4/projects/gaycorp%2Fthebe-initramfs/releases/permalink/latest |
-            jq -r '.commit.id' |
-            echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
-      - id: payload
+
+          curl -o payload/linux/blobs/initramfs.cpio.gz -fsSL $(
+            curl -fsSL 'https://gitlab.com/api/v4/projects/gaycorp%2Fthebe-initramfs/releases/permalink/latest' |
+              jq -r '
+                [
+                  .assets.links[] |
+                  select((.name == "initramfs.cpio.gz")).url
+                ] |
+                first |
+                if . == null then error("ERROR") else . end
+              '
+          )
+
+      - id: build
+        if: steps.cache-build-output.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          curl -fsSL --header "Accept: application/vnd.github.sha" \
-            https://api.github.com/repos/ArabPixel/ps4-linux-loader/commits/master |
-            echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
+
+          cd payload
+          for patch in ../patches/*.patch; do
+            git apply "$patch"
+          done
+
+          cd linux
+          make
+
+      - if: steps.cache-build-output.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-32mb.bin
+          path: payload/linux/payloads/linux-32mb.bin
+      - if: steps.cache-build-output.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-32mb.elf
+          path: payload/linux/payloads/linux-32mb.elf

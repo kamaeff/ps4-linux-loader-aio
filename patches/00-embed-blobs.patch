@@ -1,0 +1,76 @@
+diff --git a/linux/Makefile b/linux/Makefile
+index 5dd751e..a13c93f 100644
+--- a/linux/Makefile
++++ b/linux/Makefile
+@@ -9,7 +9,7 @@
+ #   SIZES_MB = 32 64 128 256 512 1024 2048 3072 4096
+ # ─────────────────────────────────────────────────────────────────────────────
+ 
+-SIZES_MB = 32 64 128 256 512 1024 2048 2560 3072 4096
++SIZES_MB = 32
+ 
+ FIRMWARES = 505 672 700 750 800 850 900 903 960 \
+             1000 1050 1100 1102 1150 1200 1250 1300 1302 1350 1352 1400 1402
+@@ -67,6 +67,12 @@ aio: $(AIO_TARGETS)
+ 
+ kexec-bins: $(KEXEC_BINS)
+ 
++# ── Blobs ───────────────────────────────────────────────────────────────────--
++blobs/bzImage.o:
++	ld -r -b binary -o blobs/bzImage.o blobs/bzImage
++blobs/initramfs.o:
++	ld -r -b binary -o blobs/initramfs.o blobs/initramfs.cpio.gz
++
+ # ── Library ───────────────────────────────────────────────────────────────────
+ 
+ ../lib/lib.a:
+@@ -91,7 +97,7 @@ $(KEXEC_BUILD_DIR)/%/kexec.bin:
+ 	    -O binary $@
+ 
+ define make-aio-rules
+-payloads/linux-$(1)mb.elf: ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_detect.h sb_detect.h $(KEXEC_BINS)
++payloads/linux-$(1)mb.elf: blobs/bzImage.o blobs/initramfs.o ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_detect.h sb_detect.h $(KEXEC_BINS)
+ 	@mkdir -p payloads
+ 	$(CC) $(CFLAGS) ../lib/lib.a \
+ 	    -DVRAM_MB_DEFAULT=$(1) \
+@@ -99,6 +105,8 @@ payloads/linux-$(1)mb.elf: ../lib/lib.a main-aio.c fw_detect.c fw_offsets.h fw_d
+ 	    -DVRAM_MB_MAX=4096 \
+ 	    main-aio.c fw_detect.c \
+ 		sb_detect.h \
++		blobs/bzImage.o \
++		blobs/initramfs.o \
+ 	    $(LDFLAGS) -o $$@
+ endef
+ 
+diff --git a/linux/main-aio.c b/linux/main-aio.c
+index 35af629..269094b 100644
+--- a/linux/main-aio.c
++++ b/linux/main-aio.c
+@@ -371,9 +371,16 @@ int main(void)
+     // southbridge
+     int sb_val = get_sb_id();
+ 
++    extern const char _binary_blobs_bzImage_start[];
++    extern const char _binary_blobs_initramfs_cpio_gz_start[];
++    extern const char _binary_blobs_bzImage_end[];
++    extern const char _binary_blobs_initramfs_cpio_gz_end[];
++
+     // Linux files loading from USB or HDD
+-    char *kernel = NULL; unsigned long long kernel_size = 0;
+-    char *initrd = NULL; unsigned long long initrd_size = 0;
++    char *kernel = _binary_blobs_bzImage_start;
++    unsigned long long kernel_size = _binary_blobs_bzImage_end - _binary_blobs_bzImage_start;
++    char *initrd = _binary_blobs_initramfs_cpio_gz_start;
++    unsigned long long initrd_size = _binary_blobs_initramfs_cpio_gz_end - _binary_blobs_initramfs_cpio_gz_start;
+     char *cmdline = NULL; unsigned long long cmdline_size = 0;
+     char *vramstr = NULL; unsigned long long vramstr_size = 0;
+     int vram_mb = 0;
+@@ -390,8 +397,6 @@ int main(void)
+         return 1; \
+     }
+ 
+-    L("bzImage",            &kernel,  &kernel_size,  1);
+-    L("initramfs.cpio.gz",  &initrd,  &initrd_size,  1);
+     L("bootargs.txt",       &cmdline, &cmdline_size,  0);
+ 
+     if (cmdline && cmdline_size) {
