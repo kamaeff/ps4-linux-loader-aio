@@ -2,7 +2,7 @@
 
 You just launch a payload and it runs kernel (bzImage) and initramfs itself without the need to download and store them separately.  
 If you want to easily update your exsiting installation to the latest versions of payloads, kernel and initramfs, then probably this project is for you.  
-[Downloads](./releases/tag/latest)
+[Downloads](../../releases/tag/latest)
 
 This repository contains a workflow that regularly checks for the latest versions of
 - [PS4 Linux Payloads (ArabPixel/ps4-linux-loader)](https://github.com/ArabPixel/ps4-linux-loader)
