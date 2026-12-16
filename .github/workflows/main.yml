@@ -34,14 +34,14 @@ jobs:
         - id: payload
           run: |
             set -euo pipefail
-            curl -fsSL --header "Accept: application/vnd.github.sha" \
+            curl -vv -fL --header "Accept: application/vnd.github.sha" \
               https://api.github.com/repos/ArabPixel/ps4-linux-loader/commits/master |
               echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
 
   build:
     runs-on: ubuntu-latest
     needs: check_updates
-    if: github.event_name == 'push'
+    # if: github.event_name == 'push'
     steps:
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y yasm
