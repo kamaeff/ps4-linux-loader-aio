@@ -34,7 +34,8 @@ jobs:
         - id: payload
           run: |
             set -euo pipefail
-            curl -vv -fL --header "Accept: application/vnd.github.sha" \
+            curl -vfL --header "Accept: application/vnd.github.sha" \
+              --header "Authorization: Bearer ${{ github.token }}" \
               https://api.github.com/repos/ArabPixel/ps4-linux-loader/commits/master |
               echo "hash=$(cat)" >> "$GITHUB_OUTPUT"
 
