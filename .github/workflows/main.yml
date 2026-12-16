@@ -154,20 +154,36 @@ jobs:
           make INCLUDE_KERNEL=slopium SIZES_MB=32
           make INCLUDE_KERNEL=aeolia-internal
 
+          # find linux -name 'linux-*.bin' -exec cp {} artifacts/bin/ \;
+
+      # - if: steps.cache-build-output.outputs.cache-hit != 'true'
+      #   uses: actions/upload-artifact@v7
+      #   with:
+      #     archive: true
+      #     name: latest
+      #     path: |
+      #       payload/linux/payloads/*.bin
+      #       payload/linux/payloads/*.elf
+      #       !payload/linux/payloads/*aeolia-internal*
+      # - if: steps.cache-build-output.outputs.cache-hit != 'true'
+      #   uses: actions/upload-artifact@v7
+      #   with:
+      #     archive: true
+      #     name: aeolia-internal
+      #     path: |
+      #       payload/linux/payloads/*aeolia-internal*.bin
+      #       payload/linux/payloads/*aeolia-internal*.elf
+
       - if: steps.cache-build-output.outputs.cache-hit != 'true'
-        uses: actions/upload-artifact@v7
+        id: release
+        name: release
+        uses: softprops/action-gh-release@v3
         with:
-          archive: true
           name: latest
-          path: |
-            payload/linux/payloads/*.bin
-            payload/linux/payloads/*.elf
-            !payload/linux/payloads/*aeolia-internal*
-      - if: steps.cache-build-output.outputs.cache-hit != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          archive: true
-          name: aeolia-internal
-          path: |
-            payload/linux/payloads/*aeolia-internal*.bin
-            payload/linux/payloads/*aeolia-internal*.elf
+          body: automated build from the latest assets of thebe-intitramfs, Strawberry kernel and ps4-linux-loader assets
+          make_latest: true
+          overwrite_files: true
+          working_directory: payload/linux/payloads
+          files: |
+            *.bin
+            *.elf
