@@ -16,7 +16,7 @@ This is a temporary measure until Aeolia internal storage is fixed upstream.
 
 # Which one should I download?
 
-TL;DR: most probably you want [linux-general-32mb.elf](./releases/download/latest/linux-general-32mb.elf); but if you are on Aeolia with internal installation, check out [linux-aeolia-internal-1024mb.elf](./releases/download/latest/linux-aeolia-internal-1024mb.elf).
+TL;DR: most probably you want [linux-general-32mb.elf](../../releases/download/latest/linux-general-32mb.elf); but if you are on Aeolia with internal installation, check out [linux-aeolia-internal-1024mb.elf](../../releases/download/latest/linux-aeolia-internal-1024mb.elf).
 
 #### .elf vs .bin
 Some reports say `.elf` have higher success rate. 
