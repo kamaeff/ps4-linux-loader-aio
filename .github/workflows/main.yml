@@ -176,6 +176,12 @@ jobs:
       #     path: |
       #       payload/linux/payloads/*aeolia-internal*.bin
       #       payload/linux/payloads/*aeolia-internal*.elf
+      - name: Generate a token
+        id: generate-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
       - id: release
         name: release
@@ -191,3 +197,4 @@ jobs:
           files: |
             *.bin
             *.elf
+          token: ${{ steps.generate-token.outputs.token }}
